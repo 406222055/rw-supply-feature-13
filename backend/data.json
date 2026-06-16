@@ -7,7 +7,19 @@
       "phone": "13800010001",
       "category": "蔬果",
       "settlementCycle": "周结",
-      "status": "active"
+      "status": "active",
+      "events": [
+        {
+          "at": "2026-06-16 13:27:04",
+          "role": "运营",
+          "action": "停用供应商，旗下在售商品已全部下架"
+        },
+        {
+          "at": "2026-06-16 13:32:55",
+          "role": "运营",
+          "action": "启用供应商，商品需手动逐一上架"
+        }
+      ]
     },
     {
       "id": 2,
@@ -16,7 +28,14 @@
       "phone": "13800010002",
       "category": "肉禽蛋奶",
       "settlementCycle": "半月结",
-      "status": "active"
+      "status": "inactive",
+      "events": [
+        {
+          "at": "2026-06-16 13:34:01",
+          "role": "运营",
+          "action": "停用供应商，旗下在售商品已全部下架"
+        }
+      ]
     }
   ],
   "products": [
@@ -30,7 +49,7 @@
       "salePrice": 4.9,
       "stock": 180,
       "minStock": 40,
-      "status": "active"
+      "status": "inactive"
     },
     {
       "id": 2,
@@ -42,7 +61,7 @@
       "salePrice": 7.5,
       "stock": 120,
       "minStock": 30,
-      "status": "active"
+      "status": "inactive"
     },
     {
       "id": 3,
@@ -54,7 +73,14 @@
       "salePrice": 22,
       "stock": 36,
       "minStock": 20,
-      "status": "active"
+      "status": "inactive",
+      "events": [
+        {
+          "at": "2026-06-16 13:34:01",
+          "role": "运营",
+          "action": "供应商停用，商品自动下架"
+        }
+      ]
     }
   ],
   "leaders": [

@@ -201,11 +201,61 @@ function createLeader(data, payload) {
   return leader;
 }
 
+function toggleSupplierStatus(data, supplierId) {
+  const supplier = getSupplier(data, supplierId);
+  if (!supplier) {
+    throw new Error('供应商不存在');
+  }
+  const was = supplier.status;
+  if (was === 'active') {
+    supplier.status = 'inactive';
+    data.products
+      .filter(p => p.supplierId === Number(supplierId) && p.status === 'active')
+      .forEach(p => {
+        p.status = 'inactive';
+        if (!p.events) p.events = [];
+        p.events.push({ at: nowText(), role: '运营', action: '供应商停用，商品自动下架' });
+      });
+    if (!supplier.events) supplier.events = [];
+    supplier.events.push({ at: nowText(), role: '运营', action: '停用供应商，旗下在售商品已全部下架' });
+  } else {
+    supplier.status = 'active';
+    if (!supplier.events) supplier.events = [];
+    supplier.events.push({ at: nowText(), role: '运营', action: '启用供应商，商品需手动逐一上架' });
+  }
+  return supplier;
+}
+
+function toggleProductStatus(data, productId) {
+  const product = getProduct(data, productId);
+  if (!product) {
+    throw new Error('商品不存在');
+  }
+  if (product.status === 'inactive') {
+    const supplier = getSupplier(data, product.supplierId);
+    if (!supplier || supplier.status !== 'active') {
+      throw new Error('供应商已停用，无法上架商品');
+    }
+    product.status = 'active';
+    if (!product.events) product.events = [];
+    product.events.push({ at: nowText(), role: '运营', action: '商品上架' });
+  } else {
+    product.status = 'inactive';
+    if (!product.events) product.events = [];
+    product.events.push({ at: nowText(), role: '运营', action: '商品下架' });
+  }
+  return product;
+}
+
 function createProduct(data, payload) {
   requireFields(payload, ['supplierId', 'name', 'category', 'unit', 'purchasePrice', 'salePrice', 'stock', 'minStock']);
   const supplierId = Number(payload.supplierId);
-  if (!getSupplier(data, supplierId)) {
+  const supplier = getSupplier(data, supplierId);
+  if (!supplier) {
     throw new Error('供应商不存在');
+  }
+  if (supplier.status !== 'active') {
+    throw new Error('供应商已停用，无法新增商品');
   }
   const product = {
     id: nextId(data.products),
@@ -385,6 +435,20 @@ async function handleApi(req, res, pathname) {
     if (req.method === 'POST' && advanceMatch) {
       const payload = await parseBody(req);
       advanceOrder(data, advanceMatch[1], payload.role);
+      writeData(data);
+      sendJson(res, 200, buildBootstrap(data));
+      return;
+    }
+    const supplierToggleMatch = pathname.match(/^\/api\/suppliers\/(\d+)\/toggle-status$/);
+    if (req.method === 'POST' && supplierToggleMatch) {
+      toggleSupplierStatus(data, supplierToggleMatch[1]);
+      writeData(data);
+      sendJson(res, 200, buildBootstrap(data));
+      return;
+    }
+    const productToggleMatch = pathname.match(/^\/api\/products\/(\d+)\/toggle-status$/);
+    if (req.method === 'POST' && productToggleMatch) {
+      toggleProductStatus(data, productToggleMatch[1]);
       writeData(data);
       sendJson(res, 200, buildBootstrap(data));
       return;

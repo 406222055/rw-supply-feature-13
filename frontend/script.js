@@ -83,7 +83,11 @@ function supplierName(id) {
 
 function productOptions() {
   return state.products
-    .filter(product => product.status === 'active' && product.stock > 0)
+    .filter(product => {
+      if (product.status !== 'active' || product.stock <= 0) return false;
+      const supplier = state.suppliers.find(s => s.id === product.supplierId);
+      return supplier && supplier.status === 'active';
+    })
     .map(product => `<option value="${product.id}">${escapeHtml(product.name)} / 库存 ${product.stock}${escapeHtml(product.unit)}</option>`)
     .join('');
 }
@@ -181,20 +185,35 @@ function renderStockAlerts() {
 function renderProducts() {
   $('#productCards').innerHTML = state.products.length
     ? state.products
-        .map(
-          product => `
-            <article class="card">
+      .map(product => {
+        const isActive = product.status === 'active';
+        const supplier = state.suppliers.find(s => s.id === product.supplierId);
+        const supplierActive = supplier && supplier.status === 'active';
+        const statusPill = isActive
+          ? '<span class="pill green">在售</span>'
+          : '<span class="pill red">已下架</span>';
+        const toggleBtn = isActive
+          ? `<button class="secondary small" data-toggle-product="${product.id}">下架</button>`
+          : (supplierActive
+            ? `<button class="small" data-toggle-product="${product.id}">上架</button>`
+            : `<button class="small" disabled title="供应商已停用，无法上架">上架</button>`);
+        return `
+          <article class="card">
+            <div class="card-top">
               <h3>${escapeHtml(product.name)}</h3>
-              <p>${escapeHtml(supplierName(product.supplierId))} / ${escapeHtml(product.category)}</p>
-              <div class="meta">
-                <span class="pill green">团购价 ${money(product.salePrice)}</span>
-                <span class="pill">采购价 ${money(product.purchasePrice)}</span>
-                <span class="pill ${product.stock <= product.minStock ? 'red' : 'blue'}">库存 ${product.stock}${escapeHtml(product.unit)}</span>
-              </div>
-            </article>
-          `
-        )
-        .join('')
+              ${toggleBtn}
+            </div>
+            <p>${escapeHtml(supplierName(product.supplierId))} / ${escapeHtml(product.category)}</p>
+            <div class="meta">
+              ${statusPill}
+              <span class="pill green">团购价 ${money(product.salePrice)}</span>
+              <span class="pill">采购价 ${money(product.purchasePrice)}</span>
+              <span class="pill ${product.stock <= product.minStock ? 'red' : 'blue'}">库存 ${product.stock}${escapeHtml(product.unit)}</span>
+            </div>
+          </article>
+        `;
+      })
+      .join('')
     : '<div class="empty">暂无商品</div>';
 }
 
@@ -239,12 +258,31 @@ function renderOrders() {
 function renderPartners() {
   $('#supplierList').innerHTML = state.suppliers
     .map(
-      supplier => `
-        <article class="list-item">
-          <h3>${escapeHtml(supplier.name)}</h3>
-          <p>${escapeHtml(supplier.contactName)} / ${escapeHtml(supplier.phone)} / ${escapeHtml(supplier.category)} / ${escapeHtml(supplier.settlementCycle)}</p>
-        </article>
-      `
+      supplier => {
+        const isActive = supplier.status === 'active';
+        const statusPill = isActive
+          ? '<span class="pill green">启用</span>'
+          : '<span class="pill red">停用</span>';
+        const toggleBtn = isActive
+          ? `<button class="secondary" data-toggle-supplier="${supplier.id}">停用</button>`
+          : `<button data-toggle-supplier="${supplier.id}">启用</button>`;
+        const lastEvent = supplier.events && supplier.events.length
+          ? supplier.events[supplier.events.length - 1]
+          : null;
+        const eventInfo = lastEvent
+          ? `<span class="pill">${escapeHtml(lastEvent.action)}</span>`
+          : '';
+        return `
+          <article class="list-item">
+            <div class="list-item-top">
+              <h3>${escapeHtml(supplier.name)} ${statusPill}</h3>
+              ${toggleBtn}
+            </div>
+            <p>${escapeHtml(supplier.contactName)} / ${escapeHtml(supplier.phone)} / ${escapeHtml(supplier.category)} / ${escapeHtml(supplier.settlementCycle)}</p>
+            <div class="meta">${eventInfo}</div>
+          </article>
+        `;
+      }
     )
     .join('');
 
@@ -346,6 +384,42 @@ document.addEventListener('click', async event => {
       });
       applyState(payload);
       toast('订单已取消，库存已回补');
+    } catch (error) {
+      toast(error.message);
+    }
+    return;
+  }
+
+  const toggleSupplierBtn = event.target.closest('[data-toggle-supplier]');
+  if (toggleSupplierBtn) {
+    try {
+      const supplierId = toggleSupplierBtn.dataset.toggleSupplier;
+      const supplier = state.suppliers.find(s => s.id === Number(supplierId));
+      const action = supplier && supplier.status === 'active' ? '停用' : '启用';
+      const payload = await request(`/api/suppliers/${supplierId}/toggle-status`, {
+        method: 'POST',
+        body: JSON.stringify({})
+      });
+      applyState(payload);
+      toast(`供应商已${action}`);
+    } catch (error) {
+      toast(error.message);
+    }
+    return;
+  }
+
+  const toggleProductBtn = event.target.closest('[data-toggle-product]');
+  if (toggleProductBtn) {
+    try {
+      const productId = toggleProductBtn.dataset.toggleProduct;
+      const product = state.products.find(p => p.id === Number(productId));
+      const action = product && product.status === 'active' ? '下架' : '上架';
+      const payload = await request(`/api/products/${productId}/toggle-status`, {
+        method: 'POST',
+        body: JSON.stringify({})
+      });
+      applyState(payload);
+      toast(`商品已${action}`);
     } catch (error) {
       toast(error.message);
     }
